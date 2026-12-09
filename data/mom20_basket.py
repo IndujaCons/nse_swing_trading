@@ -561,7 +561,9 @@ def apply_sell(book: dict, ticker: str, qty) -> None:
         return
     held = pos.get("qty", 0) or 0
     if qty and held and qty < held:
-        pos["qty"] = held - qty
+        # Replace, don't mutate: callers keep earlier snapshots that share
+        # these inner dicts (chart holdings timeline), which must not change.
+        book[ticker] = {**pos, "qty": held - qty}
     else:
         del book[ticker]
 

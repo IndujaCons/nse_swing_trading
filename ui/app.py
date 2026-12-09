@@ -4073,7 +4073,7 @@ def api_mom20_chart(user_id):
                     current_h[t] = {"qty": new_qty, "entry_price": round(wavg, 2)}
                 else:
                     current_h[t] = {"qty": qty, "entry_price": round(price, 2)}
-            holdings_timeline.append((rb_date, dict(current_h)))
+            holdings_timeline.append((rb_date, {k: dict(v) for k, v in current_h.items()}))
 
         # Match header formula: net new capital injected across ALL rebalances.
         # Pure rebalances (sells fund buys) contribute 0; top-ups contribute their net.
