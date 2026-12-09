@@ -216,10 +216,32 @@ def build_hold_episodes(user_id: str) -> list:
             if not ticker:
                 continue
             exit_date = _norm_date(sell.get("trade_date")) or rebal_date
-            book = open_book.pop(ticker, None)
+            book = open_book.get(ticker)
             if book is not None:
+                sell_qty = sell.get("qty", 0)
+                held_qty = sum(q for _, q in book["lots"])
+                if sell_qty and sell_qty < held_qty:
+                    # Partial exit: close the sold shares FIFO as their own
+                    # episode and keep the remainder open.
+                    need, sold_lots, kept_lots = sell_qty, [], []
+                    for lot_date, q in book["lots"]:
+                        take = min(q, need)
+                        if take > 0:
+                            sold_lots.append((lot_date, take))
+                            need -= take
+                        if q - take > 0:
+                            kept_lots.append((lot_date, q - take))
+                    episodes.append({
+                        "ticker": ticker, "qty": sell_qty,
+                        "entry_date": book["entry_date"], "exit_date": exit_date,
+                        "lots": sold_lots, "qty_source": "history",
+                        "incomplete": False,
+                    })
+                    book["lots"] = kept_lots
+                    continue
+                open_book.pop(ticker, None)
                 episodes.append({
-                    "ticker": ticker, "qty": sell.get("qty", 0),
+                    "ticker": ticker, "qty": sell_qty,
                     "entry_date": book["entry_date"], "exit_date": exit_date,
                     "lots": list(book["lots"]), "qty_source": "history",
                     "incomplete": False,

@@ -2352,7 +2352,7 @@ from data.user_registry import (
     etf_positions_path, etf_history_path,
     baskets_dir, trade_books_dir,
 )
-from data.mom20_basket import generate_basket, to_zerodha_csv, parse_trade_book, sync_portfolio_from_trades, compute_initial_capital
+from data.mom20_basket import generate_basket, to_zerodha_csv, parse_trade_book, sync_portfolio_from_trades, compute_initial_capital, apply_sell
 from data.dividends import compute_dividend_ledger, load_dividend_ledger
 
 ensure_all_dirs()
@@ -3155,7 +3155,7 @@ def _retrospective_realized_pnl(history: list) -> float:
             if not t.get("entry_date") and ticker in pos_book:
                 t["entry_date"] = pos_book[ticker]["entry_date"]
             total += pnl or 0
-            pos_book.pop(ticker, None)
+            apply_sell(pos_book, ticker, t.get("qty", 0))
     return round(total, 2)
 
 
@@ -3176,7 +3176,7 @@ def api_mom20_rebuild_portfolio(user_id):
     basket = {}
     for rb in history:
         for sell in rb.get("sells", []):
-            basket.pop(sell.get("ticker"), None)
+            apply_sell(basket, sell.get("ticker"), sell.get("qty", 0))
         # buys + top_ups — a top-up previously vanished here, silently dropping its
         # quantity from the rebuilt basket. The merge branch below already handles
         # "ticker already in basket" generically, so feeding it the full trade set
@@ -3244,7 +3244,7 @@ def api_mom20_delete_history(user_id, idx):
     basket = {}
     for rb in history:
         for sell in rb.get("sells", []):
-            basket.pop(sell.get("ticker"), None)
+            apply_sell(basket, sell.get("ticker"), sell.get("qty", 0))
         for buy in rb.get("buys", []) + rb.get("top_ups", []):
             ticker = buy.get("ticker")
             qty    = buy.get("qty", 0)
@@ -4057,7 +4057,7 @@ def api_mom20_chart(user_id):
                 continue
             # Apply sells (remove positions)
             for s in rb.get("sells", []):
-                current_h.pop(s.get("ticker"), None)
+                apply_sell(current_h, s.get("ticker"), s.get("qty", 0))
             # Apply buys (add or accumulate)
             for b in rb.get("buys", []) + rb.get("top_ups", []):
                 t     = b.get("ticker")

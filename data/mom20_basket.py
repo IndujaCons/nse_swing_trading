@@ -550,6 +550,22 @@ def parse_trade_book(csv_content: str) -> list:
     return trades
 
 
+def apply_sell(book: dict, ticker: str, qty) -> None:
+    """Apply a SELL of `qty` shares to a {ticker: {"qty": ...}} book in place.
+    A sell smaller than the held qty is a PARTIAL exit: shrink the position and
+    keep its entry price/date. Selling >= the held qty (or an unknown held qty)
+    closes it. Previously every sell deleted the whole position, so selling 25 of
+    51 shares dropped all 51 from the portfolio."""
+    pos = book.get(ticker)
+    if pos is None:
+        return
+    held = pos.get("qty", 0) or 0
+    if qty and held and qty < held:
+        pos["qty"] = held - qty
+    else:
+        del book[ticker]
+
+
 def sync_portfolio_from_trades(portfolio: dict, trades: list, basket_data: dict) -> dict:
     """
     Apply trade book fills to portfolio.
@@ -566,10 +582,10 @@ def sync_portfolio_from_trades(portfolio: dict, trades: list, basket_data: dict)
     for t in trades:
         grouped[(t["ticker"], t["action"])].append(t)
 
-    # Process sells
+    # Process sells (partial sells shrink the position; see apply_sell)
     for (ticker, action), trade_list in grouped.items():
         if action == "SELL" and ticker in basket:
-            del basket[ticker]
+            apply_sell(basket, ticker, sum(t["qty"] for t in trade_list))
 
     # Process buys — weighted average price if multiple fills.
     # If the ticker is already held (added in a prior rebalance), accumulate
